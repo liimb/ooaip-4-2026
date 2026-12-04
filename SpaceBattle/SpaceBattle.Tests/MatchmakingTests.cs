@@ -332,7 +332,12 @@ public class MatchmakingTests
     [Fact]
     public async Task FinishRecordsOneOutcomeAndAllowsPlayersToSearchAgain()
     {
-        var server = new GameServer(Options());
+        var root = Path.Combine(Path.GetTempPath(), "SpaceBattle-matchmaking-result-" + Guid.NewGuid());
+        var server = new GameServer(new ServerOptions
+        {
+            Matchmaking = new() { PollIntervalMilliseconds = 60000 },
+            Results = new() { StoragePath = Path.Combine(root, "matches.json") }
+        });
         try
         {
             var first = Execute(new JoinMatchmakingCommand(server.Matchmaking, Guid.NewGuid(), 1000));
@@ -350,10 +355,16 @@ public class MatchmakingTests
             Assert.Equal(first.PlayerId, outcome!.WinnerId);
             server.Matchmaking.Process();
             Assert.Same(outcome, Execute(new GetMatchOutcomeCommand(server.Matchmaking, id)));
+            await server.Results.FlushAsync();
             Assert.Equal(SearchState.NotSearching, Execute(new GetMatchmakingStatusCommand(server.Matchmaking, second.PlayerId)).State);
             Assert.NotEqual(first.Id, Execute(new JoinMatchmakingCommand(server.Matchmaking, first.PlayerId, 1000)).Id);
         }
-        finally { server.Stop(); }
+        finally
+        {
+            await server.Matchmaking.StopAsync();
+            server.Stop();
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
     }
 
     [Fact]

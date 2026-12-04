@@ -5,7 +5,7 @@ namespace SpaceBattle.Server;
 
 public class ServerApplication
 {
-    public static WebApplication Create(ServerOptions options, GameEndpoint endpoint)
+    public static WebApplication Create(ServerOptions options, GameEndpoint endpoint, MatchResults? results = null)
     {
         options.Validate();
         ArgumentNullException.ThrowIfNull(endpoint);
@@ -17,6 +17,7 @@ public class ServerApplication
             server.Limits.MaxConcurrentConnections = 128;
         });
         var app = builder.Build();
+        if (results != null) MatchResultEndpoints.Map(app, results);
         app.MapPost("/commands", (GameMessage message) =>
         {
             var result = endpoint.Accept(message);
