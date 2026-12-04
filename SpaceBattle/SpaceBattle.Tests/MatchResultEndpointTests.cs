@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using SpaceBattle.Lib;
 using SpaceBattle.Server;
 
@@ -7,6 +8,18 @@ namespace SpaceBattle.Tests;
 
 public class MatchResultEndpointTests
 {
+    private static SearchTicket Execute(JoinMatchmakingCommand command)
+    {
+        command.Execute();
+        return command.Result;
+    }
+
+    private static SearchStatus Execute(GetMatchmakingStatusCommand command)
+    {
+        command.Execute();
+        return command.Result;
+    }
+
     [Fact]
     public async Task HttpResultsHistoryMetadataVerificationPlaybackAndDeletionWorkTogether()
     {
@@ -15,8 +28,8 @@ public class MatchResultEndpointTests
         try
         {
             await manager.StartAsync();
-            var first = manager.Server.Matchmaking.Join(Guid.NewGuid(), 1000);
-            manager.Server.Matchmaking.Join(Guid.NewGuid(), 1000);
+            var first = Execute(new JoinMatchmakingCommand(manager.Server.Matchmaking, Guid.NewGuid(), 1000));
+            Execute(new JoinMatchmakingCommand(manager.Server.Matchmaking, Guid.NewGuid(), 1000));
             manager.Server.Matchmaking.Process();
             var match = (await first.WaitAsync()).Match;
             await manager.Server.FinishMatchAsync(match.Id);
@@ -33,10 +46,31 @@ public class MatchResultEndpointTests
             using var playback = await client.PostAsync($"/replays/{match.Id}/play", null);
             Assert.Equal(HttpStatusCode.OK, playback.StatusCode);
             Assert.True((await playback.Content.ReadFromJsonAsync<WorldSnapshot>())!.Finished);
+            var archivePath = Options(root).Results.StoragePath;
+            var originalArchive = await File.ReadAllTextAsync(archivePath);
+            var archive = JsonSerializer.Deserialize<MatchArchive>(originalArchive)!;
+            archive.Entries[0] = archive.Entries[0] with { Replay = archive.Entries[0].Replay! with { Digest = "corrupted" } };
+            await File.WriteAllTextAsync(archivePath, JsonSerializer.Serialize(archive));
+            foreach (var operation in new[] { "play", "verify" })
+            {
+                using var corrupted = await client.PostAsync($"/replays/{match.Id}/{operation}", null);
+                Assert.Equal(HttpStatusCode.BadRequest, corrupted.StatusCode);
+            }
+            await File.WriteAllTextAsync(archivePath, originalArchive);
             using var deleted = await client.DeleteAsync($"/replays/{match.Id}");
             Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
             using var missing = await client.DeleteAsync($"/replays/{match.Id}");
             Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+            foreach (var operation in new[] { "play", "verify" })
+            {
+                using var absent = await client.PostAsync($"/replays/{match.Id}/{operation}", null);
+                Assert.Equal(HttpStatusCode.NotFound, absent.StatusCode);
+            }
+            foreach (var route in new[] { $"/matches/{Guid.NewGuid()}/commands", $"/replays/{match.Id}", $"/replays/{match.Id}/metadata" })
+            {
+                using var absent = await client.GetAsync(route);
+                Assert.Equal(HttpStatusCode.NotFound, absent.StatusCode);
+            }
             Assert.NotNull(await client.GetFromJsonAsync<MatchResult>($"/matches/{match.Id}"));
             using var unknown = await client.GetAsync($"/matches/{Guid.NewGuid()}");
             Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
@@ -57,8 +91,8 @@ public class MatchResultEndpointTests
         try
         {
             await manager.StartAsync();
-            var ticket = manager.Server.Matchmaking.Join(Guid.NewGuid(), 1000);
-            manager.Server.Matchmaking.Join(Guid.NewGuid(), 1000);
+            var ticket = Execute(new JoinMatchmakingCommand(manager.Server.Matchmaking, Guid.NewGuid(), 1000));
+            Execute(new JoinMatchmakingCommand(manager.Server.Matchmaking, Guid.NewGuid(), 1000));
             manager.Server.Matchmaking.Process();
             var match = (await ticket.WaitAsync()).Match;
             var checkpoint = await manager.Server.SnapshotAsync(match.Id);
@@ -67,8 +101,8 @@ public class MatchResultEndpointTests
             var result = await manager.Server.Results.GetAsync(match.Id);
             Assert.Equal(MatchEndReason.Interrupted, result!.Reason);
             await manager.StartAsync();
-            Assert.Equal(SearchState.NotSearching, manager.Server.Matchmaking.Status(ticket.PlayerId).State);
-            Assert.NotNull(manager.Server.Matchmaking.Join(ticket.PlayerId, 1000));
+            Assert.Equal(SearchState.NotSearching, Execute(new GetMatchmakingStatusCommand(manager.Server.Matchmaking, ticket.PlayerId)).State);
+            Assert.NotNull(Execute(new JoinMatchmakingCommand(manager.Server.Matchmaking, ticket.PlayerId, 1000)));
             Assert.Single(await manager.Server.Results.HistoryAsync(ticket.PlayerId));
         }
         finally

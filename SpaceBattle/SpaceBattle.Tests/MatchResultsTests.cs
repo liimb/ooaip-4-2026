@@ -4,8 +4,26 @@ using SpaceBattle.Lib;
 
 namespace SpaceBattle.Tests;
 
-public class MatchResultsTests
+public partial class MatchResultsTests
 {
+    private static SearchTicket Execute(JoinMatchmakingCommand command)
+    {
+        command.Execute();
+        return command.Result;
+    }
+
+    private static SearchStatus Execute(GetMatchmakingStatusCommand command)
+    {
+        command.Execute();
+        return command.Result;
+    }
+
+    private static MatchOutcome? Execute(GetMatchOutcomeCommand command)
+    {
+        command.Execute();
+        return command.Result;
+    }
+
     [Fact]
     public async Task VictoryPersistsResultCommandsRatingsAndReplaysActualShots()
     {
@@ -36,8 +54,8 @@ public class MatchResultsTests
             var replayed = await arena.Server.Results.ReplayAsync(match.Id);
             AssertState(actual, replayed);
             Assert.Contains(replayed.Objects, item => item.Kind == "Rocket");
-            Assert.Equal(SearchState.NotSearching, arena.Server.Matchmaking.Status(match.First.Id).State);
-            Assert.Equal(1016, arena.Server.Matchmaking.Join(match.First.Id, 1000).Rating);
+            Assert.Equal(SearchState.NotSearching, Execute(new GetMatchmakingStatusCommand(arena.Server.Matchmaking, match.First.Id)).State);
+            Assert.Equal(1016, Execute(new JoinMatchmakingCommand(arena.Server.Matchmaking, match.First.Id, 1000)).Rating);
             var fresh = new MatchResults(arena.Options.Results, new EloRatingPolicy(32, 0, 5000));
             await fresh.InitializeAsync();
             Assert.Equal(1016, fresh.Rating(match.First.Id, 0));
@@ -243,13 +261,13 @@ public class MatchResultsTests
             Directory.CreateDirectory(arena.Options.Results.StoragePath);
             var failure = await Record.ExceptionAsync(() => arena.Server.FinishMatchAsync(match.Id));
             Assert.True(failure is IOException or UnauthorizedAccessException);
-            Assert.Equal(SearchState.InGame, arena.Server.Matchmaking.Status(match.First.Id).State);
+            Assert.Equal(SearchState.InGame, Execute(new GetMatchmakingStatusCommand(arena.Server.Matchmaking, match.First.Id)).State);
             Assert.NotNull(arena.Server.Results.LastError);
             Directory.Delete(arena.Options.Results.StoragePath);
             await arena.Server.Results.FlushAsync();
             Assert.Null(arena.Server.Results.LastError);
             Assert.Single(await arena.Server.Results.HistoryAsync(match.First.Id));
-            Assert.Equal(SearchState.NotSearching, arena.Server.Matchmaking.Status(match.First.Id).State);
+            Assert.Equal(SearchState.NotSearching, Execute(new GetMatchmakingStatusCommand(arena.Server.Matchmaking, match.First.Id)).State);
             await arena.Server.Results.FlushAsync();
             Assert.Single(await arena.Server.Results.HistoryAsync(match.First.Id));
         }
@@ -265,8 +283,8 @@ public class MatchResultsTests
         {
             other = new GameServer(arena.Options);
             var first = await arena.CreateAsync();
-            var a = other.Matchmaking.Join(Guid.NewGuid(), 1200);
-            other.Matchmaking.Join(Guid.NewGuid(), 1200);
+            var a = Execute(new JoinMatchmakingCommand(other.Matchmaking, Guid.NewGuid(), 1200));
+            Execute(new JoinMatchmakingCommand(other.Matchmaking, Guid.NewGuid(), 1200));
             other.Matchmaking.Process();
             other.Start();
             var second = (await a.WaitAsync()).Match;
@@ -421,7 +439,7 @@ public class MatchResultsTests
         try
         {
             var match = await arena.CreateAsync();
-            for (var i = 0; i < 100 && arena.Server.Matchmaking.Outcome(match.Id) == null; i++)
+            for (var i = 0; i < 100 && Execute(new GetMatchOutcomeCommand(arena.Server.Matchmaking, match.Id)) == null; i++)
             {
                 arena.Send(match.Id, new WorldOrder("EngineOff", match.First.ShipId));
                 await arena.Server.SnapshotAsync(match.Id);
@@ -523,8 +541,8 @@ public class MatchResultsTests
 
         public async Task<MatchDefinition> CreateAsync(MatchKind kind = MatchKind.Duel)
         {
-            var ticket = Server.Matchmaking.Join(Guid.NewGuid(), 1000, kind);
-            if (kind == MatchKind.Duel) Server.Matchmaking.Join(Guid.NewGuid(), 1000);
+            var ticket = Execute(new JoinMatchmakingCommand(Server.Matchmaking, Guid.NewGuid(), 1000, kind));
+            if (kind == MatchKind.Duel) Execute(new JoinMatchmakingCommand(Server.Matchmaking, Guid.NewGuid(), 1000));
             Server.Matchmaking.Process();
             var match = (await ticket.WaitAsync()).Match;
             Server.Start();

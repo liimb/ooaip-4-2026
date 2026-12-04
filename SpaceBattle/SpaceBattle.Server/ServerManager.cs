@@ -50,9 +50,14 @@ public class ServerManager
                 if (snapshot.Match != null && await server.Results.GetAsync(snapshot.GameId, token) != null) continue;
                 server.CreateWorld(snapshot);
             }
-            host = ServerApplication.Create(_options, server.CreateGameplayEndpoint(), server.Matchmaking, server.Results);
+            host = ServerApplication.Create(_options, server.CreateGameplayEndpoint(), server.Results);
+
+            WebRegistrator.Register(host, server.Matchmaking);
+
             server.Start();
+
             await host.StartAsync(token);
+
             _host = host;
             _server = server;
             _shutdown = null;
