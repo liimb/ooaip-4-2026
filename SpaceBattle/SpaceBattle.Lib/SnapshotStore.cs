@@ -12,7 +12,7 @@ public class SnapshotStore(string path)
         await WriteDocumentAsync(new ServerSnapshot(1, games), token);
     }
 
-    internal async Task WriteDocumentAsync<T>(T document, CancellationToken token)
+    internal virtual async Task WriteDocumentAsync<T>(T document, CancellationToken token)
     {
         var fullPath = Path.GetFullPath(path);
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);

@@ -20,7 +20,10 @@
     "MaxCommands": 100000,
     "VerificationTimeoutMilliseconds": 10000,
     "MatchDurationTicks": 0,
-    "RatingK": 32
+    "RatingK": 32,
+    "InitialRating": 1000,
+    "RatingRounding": 1,
+    "LeaderboardPageLimit": 100
   },
   "Matchmaking": {
     "InitialRatingRange": 100,

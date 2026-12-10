@@ -30,6 +30,8 @@ public class ServerOptions
         Matchmaking.Validate();
         ArgumentNullException.ThrowIfNull(Results);
         Results.Validate();
+        if (Results.InitialRating < Matchmaking.MinRating || Results.InitialRating > Matchmaking.MaxRating)
+            throw new ArgumentException("Initial rating must be within matchmaking limits.");
         if (string.Equals(Path.GetFullPath(Results.StoragePath), Path.GetFullPath(Lifecycle.SnapshotPath), StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Match archive and server snapshots require different paths.");
         if (Matchmaking.InitialShipFuel > Gameplay.MaxFuel || Gameplay.MaxObjects < 2)

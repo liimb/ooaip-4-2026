@@ -23,7 +23,16 @@ public class Matchmaker
         _clock = clock;
     }
 
-    internal SearchTicket Join(Guid playerId, int rating, MatchKind kind)
+    internal async Task<SearchTicket> JoinAsync(Guid playerId, int rating, MatchKind kind, CancellationToken token)
+    {
+        if (rating < _options.MinRating || rating > _options.MaxRating || !Enum.IsDefined(kind))
+            throw new ArgumentException("Invalid rating or match kind.");
+        var player = await _server.Results.EnsureRatingAsync(playerId, token);
+        token.ThrowIfCancellationRequested();
+        return Join(playerId, player.Rating, kind, true);
+    }
+
+    internal SearchTicket Join(Guid playerId, int rating, MatchKind kind, bool authoritative = false)
     {
         if (playerId == Guid.Empty || rating < _options.MinRating || rating > _options.MaxRating || !Enum.IsDefined(kind))
             throw new ArgumentException("Invalid player, rating or match kind.");
@@ -33,7 +42,7 @@ public class Matchmaker
             if (kind == MatchKind.Duel && !_options.DuelEnabled || kind == MatchKind.Training && !_options.TrainingEnabled)
                 throw new InvalidOperationException("Match kind is disabled.");
             ReleaseFinishedPlayers();
-            rating = _server.Results.Rating(playerId, rating);
+            if (!authoritative) rating = _server.Results.Rating(playerId, rating);
             if (_searches.ContainsKey(playerId) || _players.ContainsKey(playerId))
                 throw new InvalidOperationException("Player is already searching or playing.");
             if (_searches.Count >= _options.QueueCapacity) throw new InvalidOperationException("Search queue is full.");

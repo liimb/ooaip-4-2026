@@ -11,10 +11,15 @@ public class MatchResultsOptions
     public int VerificationTimeoutMilliseconds { get; init; } = 10000;
     public long MatchDurationTicks { get; init; } = 0;
     public int RatingK { get; init; } = 32;
+    public int InitialRating { get; init; } = 1000;
+    public MidpointRounding RatingRounding { get; init; } = MidpointRounding.AwayFromZero;
+    public int LeaderboardPageLimit { get; init; } = 100;
 
     public void Validate()
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(StoragePath);
+        if (InitialRating < 0 || !Enum.IsDefined(RatingRounding) || LeaderboardPageLimit <= 0 || LeaderboardPageLimit > 1000)
+            throw new ArgumentException("Invalid rating settings.");
         if (RecordReplays && !RecordHistory || ReplayVersion != 1 || MaxReplayBytes < 16384 ||
             MaxReplayBytes > 268435456 || MaxCommands < 4 || MaxCommands > 1000000 ||
             VerificationTimeoutMilliseconds <= 0 || VerificationTimeoutMilliseconds > 300000 ||
