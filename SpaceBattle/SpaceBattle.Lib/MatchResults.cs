@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace SpaceBattle.Lib;
 
-public class MatchResults
+public partial class MatchResults
 {
     private readonly SnapshotStore _store;
     private readonly MatchResultsOptions _options;
@@ -15,12 +15,12 @@ public class MatchResults
     private readonly SemaphoreSlim _flush = new(1, 1);
     public string? LastError { get; private set; }
 
-    public MatchResults(MatchResultsOptions options, IRatingPolicy ratingPolicy)
+    public MatchResults(MatchResultsOptions options, IRatingPolicy ratingPolicy, SnapshotStore? store = null)
     {
         options.Validate();
         _options = options;
         _ratingPolicy = ratingPolicy;
-        _store = new SnapshotStore(options.StoragePath);
+        _store = store ?? new SnapshotStore(options.StoragePath);
         _verifier = new ReplayVerifier(options);
     }
 
@@ -29,9 +29,9 @@ public class MatchResults
         var archive = await ReadAsync(token);
         foreach (var entry in archive.Entries)
         {
-            UpdateRatings(entry.Result);
             _committed[entry.Result.MatchId] = entry.Result;
         }
+        foreach (var player in Standings(archive)) _ratings[player.PlayerId] = player.Rating;
     }
 
     public int Rating(Guid playerId, int fallback) => _ratings.GetValueOrDefault(playerId, fallback);
@@ -83,28 +83,31 @@ public class MatchResults
         var result = pending.Result;
         var first = CurrentRating(archive, result.Match.First.Id, result.Match.First.Rating);
         var second = CurrentRating(archive, result.Match.Second.Id, result.Match.Second.Rating);
-        var ratings = result.Match.IsRanked && result.Reason is MatchEndReason.FleetDestroyed or MatchEndReason.TimeLimit
-            ? _ratingPolicy.Calculate(result, first, second) : (first, second);
         result = result with
         {
-            FirstRating = new(result.Match.First.Id, first, ratings.Item1),
-            SecondRating = new(result.Match.Second.Id, second, ratings.Item2)
+            FirstRating = new(result.Match.First.Id, first, first),
+            SecondRating = new(result.Match.Second.Id, second, second)
         };
         ReplayDocument? replay = null;
         if (_options.RecordReplays && pending.CompleteHistory)
         {
             replay = new ReplayDocument(_options.ReplayVersion, pending.Rules, pending.Commands, result, string.Empty);
             replay = replay with { Digest = ReplayVerifier.Digest(replay) };
-            await _verifier.PlayAsync(replay, token);
         }
         ReplayVerifier.ValidateOutcome(result);
-        var entry = new MatchArchiveEntry(result, _options.RecordHistory ? pending.Commands : null, replay);
-        await _store.WriteDocumentAsync(new MatchArchive(1, archive.Entries.Append(entry).ToArray()), token);
-        return result;
+        var entry = new MatchArchiveEntry(result, _options.RecordHistory ? pending.Commands : null, replay, false);
+        if (replay != null) entry = await CalculateRatingAsync(entry, archive, token);
+        await _store.WriteDocumentAsync(archive with
+        {
+            Entries = archive.Entries.Append(entry).ToArray(),
+            Players = UpdatedStandings(archive, entry.Result)
+        }, token);
+        return entry.Result;
     }
 
     private static int CurrentRating(MatchArchive archive, Guid player, int fallback)
     {
+        if (archive.Players?.SingleOrDefault(item => item.PlayerId == player) is { } standing) return standing.Rating;
         foreach (var entry in archive.Entries.Reverse())
         {
             if (entry.Result.Match.First.Id == player) return entry.Result.FirstRating.After;

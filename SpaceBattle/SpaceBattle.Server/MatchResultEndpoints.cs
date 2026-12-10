@@ -28,11 +28,12 @@ public class MatchResultEndpoints
         {
             try
             {
-                await results.ReplayAsync(id, token);
+                await results.VerifyReplayAsync(id, token);
                 return Results.Ok(new { Valid = true });
             }
             catch (KeyNotFoundException) { return Results.NotFound(); }
             catch (InvalidDataException error) { return Results.BadRequest(new { error.Message }); }
+            catch (InvalidOperationException error) { return Results.Conflict(new { error.Message }); }
         });
         app.MapDelete("/replays/{id:guid}", async (Guid id, CancellationToken token) =>
             await results.DeleteReplayAsync(id, token) ? Results.NoContent() : Results.NotFound());

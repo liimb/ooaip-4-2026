@@ -28,7 +28,7 @@ public class GameServer
         _pool = new WorkerPool(options.Workers);
         _schedulers = _pool.Workers.Select(worker => new GameScheduler(worker)).ToArray();
         Results = new MatchResults(options.Results, ratingPolicy ?? new EloRatingPolicy(options.Results.RatingK,
-            options.Matchmaking.MinRating, options.Matchmaking.MaxRating));
+            options.Matchmaking.MinRating, options.Matchmaking.MaxRating, options.Results.RatingRounding));
         Matchmaking = new Matchmaker(this, options.Matchmaking, _clock);
     }
 
