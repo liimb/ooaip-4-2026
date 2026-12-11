@@ -20,16 +20,22 @@ public class Endpoint
             throw new ArgumentException("Command names and factories are required.", nameof(commands));
     }
 
-    public DispatchResult Accept(GameMessage message)
+    public DispatchResult Accept(GameMessage message, AccountIdentity? user = null)
     {
         if (message == null || message.GameId == Guid.Empty || string.IsNullOrWhiteSpace(message.Command) ||
             message.Arguments.ValueKind != JsonValueKind.Object || !_commands.TryGetValue(message.Command, out var factory))
             return DispatchResult.InvalidMessage;
-        return _dispatcher.Dispatch(message.GameId, new MessageCommand(factory, message.Arguments.Clone()));
+        return _dispatcher.Dispatch(message.GameId, new MessageCommand(factory, message.Arguments.Clone(), user));
     }
 
-    private class MessageCommand(Func<JsonElement, ICommand> factory, JsonElement arguments) : ICommand
+    private class MessageCommand(Func<JsonElement, ICommand> factory, JsonElement arguments, AccountIdentity? user) : ICommand
     {
-        public void Execute() => factory(arguments).Execute();
+        public void Execute()
+        {
+            if (user != null && user.Role != AccountRole.Administrator)
+                new GameCommandAccess(Ioc.Resolve<WorldSnapshot>("World.Snapshot"), user,
+                    arguments.Deserialize<WorldOrder>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!).Execute();
+            factory(arguments).Execute();
+        }
     }
 }
