@@ -26,18 +26,18 @@ public static class WebRegistrator
 
         app.MapPost(
             "/matchmaking",
-            join.Handle);
+            join.Handle).WithMetadata(new HttpPermission("matchmaking/self", "join"));
 
         app.MapGet(
             "/matchmaking/{playerId:guid}",
-            status.Handle);
+            status.Handle).WithMetadata(new HttpPermission("matchmaking/self", "search"));
 
         app.MapDelete(
             "/matchmaking/{playerId:guid}/{searchId:guid}",
-            cancel.Handle);
+            cancel.Handle).WithMetadata(new HttpPermission("matchmaking/self", "search"));
 
         app.MapGet(
             "/matchmaking/{playerId:guid}/{searchId:guid}/wait",
-            wait.HandleAsync);
+            wait.HandleAsync).WithMetadata(new HttpPermission("matchmaking/self", "search"));
     }
 }
