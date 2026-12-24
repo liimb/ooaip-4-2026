@@ -8,6 +8,18 @@ namespace SpaceBattle.Tests;
 
 public class MatchmakingEndpointTests
 {
+    private static SearchTicket Execute(JoinMatchmakingCommand command)
+    {
+        command.Execute();
+        return command.Result;
+    }
+
+    private static SearchStatus Execute(GetMatchmakingStatusCommand command)
+    {
+        command.Execute();
+        return command.Result;
+    }
+
     [Fact]
     public async Task HttpSearchUsesSameMatchmakerAsCommandsAndNotifiesBothPlayers()
     {
@@ -82,5 +94,41 @@ public class MatchmakingEndpointTests
             Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
         }
         finally { await manager.HardStopAsync(); }
+    }
+
+    [Fact]
+    public async Task RestartRestoresMatchMembershipAndFinishedHistoryDoesNotBlockPlayer()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "matchmaking-" + Guid.NewGuid() + ".json");
+        var options = new ServerOptions
+        {
+            Endpoint = new EndpointOptions { Url = "http://127.0.0.1:0" },
+            Lifecycle = new LifecycleOptions { SnapshotPath = path },
+            Matchmaking = new MatchmakingOptions { PollIntervalMilliseconds = 60000 }
+        };
+        var manager = new ServerManager(options);
+        try
+        {
+            await manager.StartAsync();
+            var first = Execute(new JoinMatchmakingCommand(manager.Server.Matchmaking, Guid.NewGuid(), 1000));
+            Execute(new JoinMatchmakingCommand(manager.Server.Matchmaking, Guid.NewGuid(), 1000));
+            manager.Server.Matchmaking.Process();
+            var found = await first.WaitAsync();
+            await manager.RestartAsync();
+            Assert.Equal(found.Match, Execute(new GetMatchmakingStatusCommand(manager.Server.Matchmaking, first.PlayerId)).Match!.Match);
+            Assert.Throws<InvalidOperationException>(() => Execute(new JoinMatchmakingCommand(manager.Server.Matchmaking, first.PlayerId, 1000)));
+            await manager.Server.FinishMatchAsync(found.Match.Id);
+            var snapshot = await manager.Server.SnapshotAsync(found.Match.Id);
+            await manager.HardStopAsync();
+            await new SnapshotStore(path).SaveAsync(new[] { snapshot });
+            await manager.StartAsync();
+            Assert.Equal(SearchState.NotSearching, Execute(new GetMatchmakingStatusCommand(manager.Server.Matchmaking, first.PlayerId)).State);
+            Assert.NotNull(Execute(new JoinMatchmakingCommand(manager.Server.Matchmaking, first.PlayerId, 1000)));
+        }
+        finally
+        {
+            await manager.HardStopAsync();
+            if (File.Exists(path)) File.Delete(path);
+        }
     }
 }
