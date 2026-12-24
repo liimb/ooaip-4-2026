@@ -12,7 +12,7 @@ public class JoinMatchmakingEndpoint
             ?? throw new ArgumentNullException(nameof(matchmaking));
     }
 
-    public IResult Handle(SearchRequest request)
+    public async Task<IResult> Handle(SearchRequest request, CancellationToken token = default)
     {
         try
         {
@@ -20,9 +20,10 @@ public class JoinMatchmakingEndpoint
                 _matchmaking,
                 request.PlayerId,
                 request.Rating,
-                request.Kind);
+                request.Kind,
+                token);
 
-            command.Execute();
+            await command.ExecuteAsync();
 
             var ticket = command.Result;
 

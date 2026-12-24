@@ -17,7 +17,12 @@ public class ServerApplication
             server.Limits.MaxConcurrentConnections = 128;
         });
         var app = builder.Build();
-        if (results != null) MatchResultEndpoints.Map(app, results);
+        if (results != null)
+        {
+            MatchResultEndpoints.Map(app, results);
+            app.MapGet("/players/{id:guid}/rating", new GetPlayerRatingEndpoint(results).HandleAsync);
+            app.MapGet("/ratings", new GetLeaderboardEndpoint(results).HandleAsync);
+        }
         app.MapPost("/commands", (GameMessage message) =>
         {
             var result = endpoint.Accept(message);
