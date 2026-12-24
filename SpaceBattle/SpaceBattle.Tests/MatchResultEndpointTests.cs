@@ -34,6 +34,7 @@ public class MatchResultEndpointTests
             var match = (await first.WaitAsync()).Match;
             await manager.Server.FinishMatchAsync(match.Id);
             using var client = new HttpClient { BaseAddress = new Uri(manager.Address!), Timeout = TimeSpan.FromSeconds(10) };
+            await AccountTestClient.AuthorizeAsync(client, Options(root).Accounts);
             var result = await client.GetFromJsonAsync<MatchResult>($"/matches/{match.Id}");
             Assert.Equal(match, result!.Match);
             Assert.Single((await client.GetFromJsonAsync<MatchResult[]>($"/players/{first.PlayerId}/matches"))!);
@@ -114,6 +115,7 @@ public class MatchResultEndpointTests
 
     private static ServerOptions Options(string root) => new()
     {
+        Accounts = new AccountOptions { StoragePath = Path.Combine(root, "accounts.json") },
         Endpoint = new EndpointOptions { Url = "http://127.0.0.1:0" },
         Lifecycle = new LifecycleOptions { SnapshotPath = Path.Combine(root, "server.json") },
         Results = new MatchResultsOptions { StoragePath = Path.Combine(root, "matches.json") },

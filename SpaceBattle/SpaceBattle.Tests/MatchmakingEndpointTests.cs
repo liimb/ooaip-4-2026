@@ -23,8 +23,11 @@ public class MatchmakingEndpointTests
     [Fact]
     public async Task HttpSearchUsesSameMatchmakerAsCommandsAndNotifiesBothPlayers()
     {
+        var accountOptions = new AccountOptions { StoragePath = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json") };
         var manager = new ServerManager(new ServerOptions
         {
+            Accounts = accountOptions,
+            Results = new() { StoragePath = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json") },
             Endpoint = new EndpointOptions { Url = "http://127.0.0.1:0" },
             Lifecycle = new LifecycleOptions { RestoreOnStart = false, SaveOnSoftStop = false },
             Matchmaking = new MatchmakingOptions { PollIntervalMilliseconds = 10 }
@@ -33,7 +36,7 @@ public class MatchmakingEndpointTests
         {
             await manager.StartAsync();
             using var client = new HttpClient { BaseAddress = new Uri(manager.Address!), Timeout = TimeSpan.FromSeconds(10) };
-            var player = Guid.NewGuid();
+            var player = (await AccountTestClient.AuthorizeAsync(client, accountOptions, role: AccountRole.User)).User.Id;
             using var joined = await client.PostAsJsonAsync("/matchmaking", new SearchRequest(player, 1000));
             Assert.Equal(HttpStatusCode.Accepted, joined.StatusCode);
             var searchId = (await joined.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("searchId").GetGuid();
@@ -60,8 +63,11 @@ public class MatchmakingEndpointTests
     [Fact]
     public async Task HttpCancellationReleasesPlayerAndRejectsOldSearchIdentifier()
     {
+        var accountOptions = new AccountOptions { StoragePath = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json") };
         var manager = new ServerManager(new ServerOptions
         {
+            Accounts = accountOptions,
+            Results = new() { StoragePath = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json") },
             Endpoint = new EndpointOptions { Url = "http://127.0.0.1:0" },
             Lifecycle = new LifecycleOptions { RestoreOnStart = false, SaveOnSoftStop = false }
         });
@@ -69,7 +75,7 @@ public class MatchmakingEndpointTests
         {
             await manager.StartAsync();
             using var client = new HttpClient { BaseAddress = new Uri(manager.Address!), Timeout = TimeSpan.FromSeconds(10) };
-            var player = Guid.NewGuid();
+            var player = (await AccountTestClient.AuthorizeAsync(client, accountOptions, role: AccountRole.User)).User.Id;
             using var invalid = await client.PostAsJsonAsync("/matchmaking", new SearchRequest(player, -1));
             Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
             using var joined = await client.PostAsJsonAsync("/matchmaking", new SearchRequest(player, 1000));
@@ -99,9 +105,12 @@ public class MatchmakingEndpointTests
     [Fact]
     public async Task RestartRestoresMatchMembershipAndFinishedHistoryDoesNotBlockPlayer()
     {
-        var path = Path.Combine(Path.GetTempPath(), "matchmaking-" + Guid.NewGuid() + ".json");
+        var root = Path.Combine(Path.GetTempPath(), "SpaceBattle-matchmaking-restart-" + Guid.NewGuid());
+        var path = Path.Combine(root, "server.json");
         var options = new ServerOptions
         {
+            Accounts = new AccountOptions { StoragePath = Path.Combine(root, "accounts.json") },
+            Results = new MatchResultsOptions { StoragePath = Path.Combine(root, "matches.json") },
             Endpoint = new EndpointOptions { Url = "http://127.0.0.1:0" },
             Lifecycle = new LifecycleOptions { SnapshotPath = path },
             Matchmaking = new MatchmakingOptions { PollIntervalMilliseconds = 60000 }
@@ -127,8 +136,8 @@ public class MatchmakingEndpointTests
         }
         finally
         {
-            await manager.HardStopAsync();
-            if (File.Exists(path)) File.Delete(path);
+            try { await manager.HardStopAsync(); }
+            finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
         }
     }
 }

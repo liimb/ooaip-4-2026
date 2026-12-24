@@ -142,6 +142,7 @@ public class GameplayLifecycleTests
         var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
         var options = new ServerOptions
         {
+            Accounts = new() { StoragePath = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json") },
             Endpoint = new EndpointOptions { Url = "http://127.0.0.1:0" },
             Lifecycle = new LifecycleOptions { SnapshotPath = path }
         };
@@ -151,6 +152,7 @@ public class GameplayLifecycleTests
         {
             await manager.StartAsync();
             using var client = new HttpClient();
+            await AccountTestClient.AuthorizeAsync(client, options.Accounts);
             using var content = new StringContent(JsonSerializer.Serialize(new { gameId = id, command = "World", arguments = new WorldOrder("Refuel", ship, Amount: 7) }), System.Text.Encoding.UTF8, "application/json");
             using var response = await client.PostAsync(manager.Address + "/commands", content);
             Assert.Equal(System.Net.HttpStatusCode.Accepted, response.StatusCode);
@@ -196,6 +198,7 @@ public class GameplayLifecycleTests
     {
         var options = new ServerOptions
         {
+            Accounts = new() { StoragePath = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json") },
             Endpoint = new EndpointOptions { Url = "http://127.0.0.1:0" },
             Lifecycle = new LifecycleOptions { RestoreOnStart = false, SaveOnSoftStop = false }
         };

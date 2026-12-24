@@ -13,6 +13,7 @@ public class ServerOptions
     public LifecycleOptions Lifecycle { get; init; } = new();
     public MatchmakingOptions Matchmaking { get; init; } = new();
     public MatchResultsOptions Results { get; init; } = new();
+    public AccountOptions Accounts { get; init; } = new();
 
     public void Validate()
     {
@@ -30,6 +31,11 @@ public class ServerOptions
         Matchmaking.Validate();
         ArgumentNullException.ThrowIfNull(Results);
         Results.Validate();
+        ArgumentNullException.ThrowIfNull(Accounts);
+        Accounts.Validate();
+        if (new[] { Results.StoragePath, Lifecycle.SnapshotPath }.Any(path =>
+            string.Equals(Path.GetFullPath(path), Path.GetFullPath(Accounts.StoragePath), StringComparison.OrdinalIgnoreCase)))
+            throw new ArgumentException("Accounts require a separate storage path.");
         if (Results.InitialRating < Matchmaking.MinRating || Results.InitialRating > Matchmaking.MaxRating)
             throw new ArgumentException("Initial rating must be within matchmaking limits.");
         if (string.Equals(Path.GetFullPath(Results.StoragePath), Path.GetFullPath(Lifecycle.SnapshotPath), StringComparison.OrdinalIgnoreCase))

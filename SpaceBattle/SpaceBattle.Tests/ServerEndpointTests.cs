@@ -18,6 +18,7 @@ public class ServerEndpointTests
     {
         var options = new ServerOptions
         {
+            Accounts = new() { StoragePath = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json") },
             Workers = new WorkerOptions { WorkerCount = 1, QueueCapacity = 1 },
             Endpoint = new EndpointOptions { Url = "http://127.0.0.1:0", MaxRequestBytes = 1024 }
         };
@@ -35,6 +36,7 @@ public class ServerEndpointTests
             await app.StartAsync();
             var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
             using var client = new HttpClient { BaseAddress = new Uri(address), Timeout = TimeSpan.FromSeconds(10) };
+            await AccountTestClient.AuthorizeAsync(client, options.Accounts);
             using var accepted = await client.PostAsJsonAsync("/commands", new { GameId = game.Id, Command = "Count", Arguments = new { } });
             Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
             Assert.Equal(0, count);

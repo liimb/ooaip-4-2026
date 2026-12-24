@@ -39,7 +39,7 @@ public class PlayerRatingIntegrationTests
         policy.Setup(item => item.Calculate(Moq.It.IsAny<MatchResult>(), Moq.It.IsAny<int>(), Moq.It.IsAny<int>()))
             .Throws(new InvalidOperationException("Rating calculation unavailable"));
         var fixture = new PlayerRatingTests.Fixture(policy.Object);
-        var options = new ServerOptions { Results = fixture.Options, Endpoint = new() { Url = "http://127.0.0.1:0" } };
+        var options = new ServerOptions { Accounts = new() { StoragePath = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json") }, Results = fixture.Options, Endpoint = new() { Url = "http://127.0.0.1:0" } };
         var server = new GameServer(options);
         var app = ServerApplication.Create(options, server.CreateGameplayEndpoint(), fixture.Results);
         try
@@ -48,6 +48,7 @@ public class PlayerRatingIntegrationTests
             await fixture.Seed(replay);
             await app.StartAsync();
             using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+            await AccountTestClient.AuthorizeAsync(client, options.Accounts);
             using var response = await client.PostAsync($"/replays/{replay.Result.MatchId}/verify", null);
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
             Assert.False((await fixture.Archive()).Entries[0].RatingApplied);
@@ -91,6 +92,7 @@ public class PlayerRatingIntegrationTests
         var fixture = new PlayerRatingTests.Fixture();
         var options = new ServerOptions
         {
+            Accounts = new() { StoragePath = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json") },
             Results = fixture.Options,
             Endpoint = new() { Url = "http://127.0.0.1:0" },
             Lifecycle = new() { RestoreOnStart = false, SaveOnSoftStop = false },
@@ -103,6 +105,7 @@ public class PlayerRatingIntegrationTests
             using var client = new HttpClient { BaseAddress = new Uri(manager.Address!), Timeout = TimeSpan.FromSeconds(10) };
             var replay = PlayerRatingTests.Replay("first");
             var id = replay.Result.Match.First.Id;
+            await AccountTestClient.AuthorizeAsync(client, options.Accounts, id, AccountRole.User);
             using var unknown = await client.GetAsync($"/players/{id}/rating");
             Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
             foreach (var route in new[] { $"/players/{Guid.Empty}/rating", "/ratings?offset=-1", "/ratings?limit=0", "/ratings?limit=101" })
@@ -131,9 +134,10 @@ public class PlayerRatingIntegrationTests
             Assert.Equal(984, match.Match.Second.Rating);
             using var duplicate = await client.PostAsJsonAsync("/matchmaking", new SearchRequest(id, 1000));
             Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
-            using var invalid = await client.PostAsJsonAsync("/matchmaking", new SearchRequest(Guid.NewGuid(), -1));
+            using var invalid = await client.PostAsJsonAsync("/matchmaking", new SearchRequest(id, -1));
             Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
             var fresh = Guid.NewGuid();
+            await AccountTestClient.AuthorizeAsync(client, options.Accounts, fresh, AccountRole.User);
             using var newPlayer = await client.PostAsJsonAsync("/matchmaking", new { PlayerId = fresh });
             Assert.Equal(HttpStatusCode.Accepted, newPlayer.StatusCode);
             Assert.Equal(1000, (await client.GetFromJsonAsync<RatingStanding>($"/players/{fresh}/rating"))!.Rating);

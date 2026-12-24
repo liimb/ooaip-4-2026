@@ -140,6 +140,7 @@ public class GameServer
             {
                 world = new GameWorld(snapshot, snapshot.Progress?.Rules ?? _options.Gameplay, () => _games[snapshot.GameId].AssertContext());
                 scope.Register("World.Command", args => world.Command((WorldOrder)args[0]));
+                scope.Register("World.Snapshot", _ => world.Snapshot());
                 scope.Register("Game.Operations.Shooting", args => world.Shooting((IShootable)args[0]));
                 scope.Register("Game.Registry.Get", args => world.MovingObject((Guid)args[0]));
                 configure?.Invoke(scope, world);
