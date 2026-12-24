@@ -11,6 +11,20 @@
     "SlowCommandMilliseconds": 100
   },
   "MaxGames": 1024,
+  "Results": {
+    "StoragePath": "snapshots/matches.json",
+    "RecordHistory": true,
+    "RecordReplays": true,
+    "ReplayVersion": 1,
+    "MaxReplayBytes": 16777216,
+    "MaxCommands": 100000,
+    "VerificationTimeoutMilliseconds": 10000,
+    "MatchDurationTicks": 0,
+    "RatingK": 32,
+    "InitialRating": 1000,
+    "RatingRounding": 1,
+    "LeaderboardPageLimit": 100
+  },
   "Matchmaking": {
     "InitialRatingRange": 100,
     "ExpansionIntervalMilliseconds": 30000,
@@ -48,5 +62,19 @@
   "Endpoint": {
     "Url": "http://127.0.0.1:5080",
     "MaxRequestBytes": 16384
+  },
+  "Accounts": {
+    "StoragePath": "snapshots/accounts.json",
+    "SessionMinutes": 1440,
+    "ResetMinutes": 30,
+    "ResetCooldownSeconds": 60,
+    "ResetUrl": "https://localhost/reset-password",
+    "ModeratorCanBan": true,
+    "ModeratorCanUnban": false,
+    "SmtpHost": "",
+    "SmtpPort": 587,
+    "MailFrom": "noreply@spacebattle.local",
+    "SmtpUser": "",
+    "SmtpPasswordEnvironment": "SPACEBATTLE_SMTP_PASSWORD"
   }
 }
