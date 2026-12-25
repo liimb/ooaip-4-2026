@@ -1,8 +1,19 @@
 using SpaceBattle.Lib;
 using SpaceBattle.Server;
 
-var options = ServerOptions.FromJson(File.ReadAllText(
-    args.Length == 0 ? Path.Combine(AppContext.BaseDirectory, "server.json") : args[0]));
+var config = File.ReadAllText(args.Length == 0 ? Path.Combine(AppContext.BaseDirectory, "server.json") : args[0]);
+if (args.Length >= 2 && args[1] == "--lan")
+{
+    if (args.Length != 3 || !System.Net.IPAddress.TryParse(args[2], out var address) ||
+        address.GetAddressBytes() is not ([10, _, _, _] or [192, 168, _, _] or [172, >= 16 and <= 31, _, _]))
+        throw new ArgumentException("Укажите IPv4 локальной сети после --lan, например --lan 192.168.1.15");
+    var json = System.Text.Json.Nodes.JsonNode.Parse(config)!;
+    var uri = new UriBuilder(ServerOptions.FromJson(config).Endpoint.Url) { Host = address.ToString() };
+    json["Endpoint"] ??= new System.Text.Json.Nodes.JsonObject();
+    json["Endpoint"]!["Url"] = uri.Uri.GetLeftPart(UriPartial.Authority);
+    config = json.ToJsonString();
+}
+var options = ServerOptions.FromJson(config);
 if (args.Length == 4 && args[1] == "--set-role")
 {
     var accounts = new AccountService(options.Accounts, new SmtpAccountMail(options.Accounts));
@@ -18,6 +29,7 @@ Console.CancelKeyPress += (_, e) => { e.Cancel = true; shutdown.TrySetResult(); 
 try
 {
     await manager.StartAsync();
+    Console.WriteLine($"SpaceBattle UI: {manager.Address}");
     Console.WriteLine($"Game: {gameId}; ship: {shipId}");
     await shutdown.Task;
 }

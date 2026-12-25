@@ -3,14 +3,16 @@ using System.Text.Json;
 
 namespace SpaceBattle.Lib;
 
-public enum MatchKind { Duel, Training }
-public enum SearchState { NotSearching, Searching, InGame }
+public enum MatchKind { Duel, Training, Private }
+public enum SearchState { NotSearching, Searching, InGame, InLobby }
 public record MatchPlayer(Guid Id, int Rating, Guid ShipId, bool IsBot = false);
 public record MatchDefinition(Guid Id, MatchKind Kind, MatchPlayer First, MatchPlayer Second)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LobbySettings? Settings { get; init; }
     public bool IsRanked => Kind == MatchKind.Duel && !First.IsBot && !Second.IsBot;
 }
-public record MatchFound(MatchDefinition Match, int WorkerId);
+public record MatchFound(MatchDefinition Match, [property: System.Text.Json.Serialization.JsonIgnore] int WorkerId);
 public record SearchStatus(SearchState State, Guid? SearchId = null, MatchFound? Match = null, string? Error = null);
 public record MatchOutcome(Guid MatchId, Guid? WinnerId);
 
@@ -104,7 +106,8 @@ internal class MatchSession
         {
             var state = _world.Snapshot();
             if (CompleteIfFinished(state)) return;
-            if (_options.MatchDurationTicks > 0 && state.Tick >= _options.MatchDurationTicks)
+            var duration = Definition.Settings?.DurationTicks ?? _options.MatchDurationTicks;
+            if (duration > 0 && state.Tick >= duration)
             {
                 _world.Command(new WorldOrder("Finish", Reason: MatchEndReason.TimeLimit)).Execute();
                 return;

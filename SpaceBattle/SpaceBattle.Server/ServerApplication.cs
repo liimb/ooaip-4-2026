@@ -29,11 +29,13 @@ public class ServerApplication
         var app = builder.Build();
         accounts ??= new AccountService(options.Accounts, new SmtpAccountMail(options.Accounts),
             canDelete: id => server == null || server.Matchmaking.Status(id).State == SearchState.NotSearching);
+        ConsoleEndpoints.Files(app);
         app.UseRouting();
         app.UseRateLimiter();
         var authorization = new HttpAuthorization(accounts, results, server);
         app.Use(authorization.InvokeAsync);
         AccountEndpoint.Map(app, accounts);
+        if (server != null) ConsoleEndpoints.Map(app, server, options);
         if (results != null)
         {
             MatchResultEndpoints.Map(app, results);

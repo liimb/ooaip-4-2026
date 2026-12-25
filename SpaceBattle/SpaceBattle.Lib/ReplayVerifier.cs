@@ -41,7 +41,22 @@ public class ReplayVerifier
         return await Task.Run(() => Play(copy, token), token);
     }
 
-    private WorldSnapshot Play(ReplayDocument replay, CancellationToken token)
+    internal async Task<List<WorldSnapshot>> FramesAsync(ReplayDocument replay, int offset, CancellationToken token)
+    {
+        var frames = new List<WorldSnapshot>();
+        var objects = 0;
+        await Task.Run(() => Play(replay, token, (index, state) =>
+        {
+            if (index >= offset && frames.Count < 512 && objects < 8192)
+            {
+                frames.Add(state);
+                objects += state.Objects.Length;
+            }
+        }), token);
+        return frames;
+    }
+
+    private WorldSnapshot Play(ReplayDocument replay, CancellationToken token, Action<int, WorldSnapshot>? capture = null)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(_options.VerificationTimeoutMilliseconds);
@@ -71,7 +86,9 @@ public class ReplayVerifier
                 catch (Exception error) when (error is ArgumentException or InvalidOperationException or KeyNotFoundException or OverflowException)
                 { failure = error.GetType().Name; }
                 if (failure != item.Error) throw new InvalidDataException("Command outcome differs from recording.");
-                if (world.Snapshot().Finished && index != replay.Commands.Length - 1)
+                var frame = world.Snapshot();
+                capture?.Invoke(index, frame);
+                if (frame.Finished && index != replay.Commands.Length - 1)
                     throw new InvalidDataException("Commands after match termination.");
             }
             var final = world.Snapshot();

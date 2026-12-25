@@ -14,6 +14,8 @@ public partial class MatchResults
     private readonly ConcurrentDictionary<Guid, MatchResult> _committed = new();
     private readonly SemaphoreSlim _flush = new(1, 1);
     public string? LastError { get; private set; }
+    internal int PendingCount => _pending.Count;
+    internal int SavedCount => _committed.Count;
 
     public MatchResults(MatchResultsOptions options, IRatingPolicy ratingPolicy, SnapshotStore? store = null)
     {
