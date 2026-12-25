@@ -45,23 +45,49 @@ public static class ConsoleEndpoints
             {
                 Matchmaking = new
                 {
-                    m.DuelEnabled, m.TrainingEnabled, m.AllowDuelBots, m.BotWaitMilliseconds,
-                    m.InitialRatingRange, m.RatingRangeStep, m.ExpansionIntervalMilliseconds, m.MaxRatingRange,
-                    m.InitialShipFuel, m.InitialShipRockets, m.SpawnDistance, m.PollIntervalMilliseconds
+                    m.DuelEnabled,
+                    m.TrainingEnabled,
+                    m.AllowDuelBots,
+                    m.BotWaitMilliseconds,
+                    m.InitialRatingRange,
+                    m.RatingRangeStep,
+                    m.ExpansionIntervalMilliseconds,
+                    m.MaxRatingRange,
+                    m.InitialShipFuel,
+                    m.InitialShipRockets,
+                    m.SpawnDistance,
+                    m.PollIntervalMilliseconds
                 },
-                options.Gameplay, options.Results.MatchDurationTicks, options.Results.InitialRating,
-                options.Results.RatingK, options.Results.LeaderboardPageLimit,
-                options.Accounts.ModeratorCanBan, options.Accounts.ModeratorCanUnban
+                options.Gameplay,
+                options.Results.MatchDurationTicks,
+                options.Results.InitialRating,
+                options.Results.RatingK,
+                options.Results.LeaderboardPageLimit,
+                options.Accounts.ModeratorCanBan,
+                options.Accounts.ModeratorCanUnban
             });
         });
         routes.MapGet("/rules", () => Results.Ok(new
         {
-            options.Workers, options.Games, options.MaxGames, options.Gameplay, options.Matchmaking,
-            options.Lifecycle.RestoreOnStart, options.Lifecycle.SaveOnSoftStop, options.Lifecycle.TimeoutMilliseconds,
-            options.Results.RecordHistory, options.Results.RecordReplays, options.Results.ReplayVersion,
-            options.Results.RatingK, options.Results.InitialRating, options.Results.MatchDurationTicks,
-            options.Results.LeaderboardPageLimit, options.Results.MaxCommands, options.Results.MaxReplayBytes,
-            options.Accounts.ModeratorCanBan, options.Accounts.ModeratorCanUnban
+            options.Workers,
+            options.Games,
+            options.MaxGames,
+            options.Gameplay,
+            options.Matchmaking,
+            options.Lifecycle.RestoreOnStart,
+            options.Lifecycle.SaveOnSoftStop,
+            options.Lifecycle.TimeoutMilliseconds,
+            options.Results.RecordHistory,
+            options.Results.RecordReplays,
+            options.Results.ReplayVersion,
+            options.Results.RatingK,
+            options.Results.InitialRating,
+            options.Results.MatchDurationTicks,
+            options.Results.LeaderboardPageLimit,
+            options.Results.MaxCommands,
+            options.Results.MaxReplayBytes,
+            options.Accounts.ModeratorCanBan,
+            options.Accounts.ModeratorCanUnban
         })).WithMetadata(new HttpPermission("game/admin"));
         routes.MapGet("/games/{id:guid}", async (Guid id, HttpContext context, CancellationToken token) =>
         {
