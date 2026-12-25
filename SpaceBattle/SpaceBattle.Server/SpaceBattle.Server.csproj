@@ -12,5 +12,6 @@
   </ItemGroup>
   <ItemGroup>
     <Content Update="server.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Update="wwwroot/**/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -33,6 +33,8 @@ public class Worker : ICommandReceiver
     }
 
     public int Id { get; }
+    private long _processed;
+    internal long Processed => Interlocked.Read(ref _processed);
     public int PendingCount => _inbox.Reader.Count;
 
     public bool TrySend(ICommand command)
@@ -110,6 +112,7 @@ public class Worker : ICommandReceiver
                 finally
                 {
                     restore.Execute();
+                    Interlocked.Increment(ref _processed);
                 }
             }
             if (RunScheduled?.Invoke() == true)

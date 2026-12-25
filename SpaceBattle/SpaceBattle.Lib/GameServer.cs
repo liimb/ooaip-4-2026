@@ -5,7 +5,7 @@ using App;
 
 namespace SpaceBattle.Lib;
 
-public class GameServer
+public partial class GameServer
 {
     private readonly object _lifecycle = new();
     private readonly ServerOptions _options;
@@ -36,6 +36,7 @@ public class GameServer
     public int WorkerCount => _pool.Workers.Count;
     public Matchmaker Matchmaking { get; }
     public MatchResults Results { get; }
+    internal ServerOptions Options => _options;
 
     public Game CreateGame(Guid gameId, Action<GameScope>? configure = null)
     {
@@ -107,11 +108,17 @@ public class GameServer
     internal MatchSession CreateMatch(MatchDefinition definition)
     {
         var rules = _options.Matchmaking;
-        var snapshot = new WorldSnapshot(1, definition.Id, 0, false, new[]
+        var settings = definition.Settings;
+        var fuel = settings?.Fuel ?? rules.InitialShipFuel;
+        var rockets = settings?.Rockets ?? rules.InitialShipRockets;
+        var distance = settings?.Distance ?? rules.SpawnDistance;
+        var objects = new List<ObjectState>
         {
-            new ObjectState(definition.First.ShipId, "Ship", 0, 0, Fuel: rules.InitialShipFuel, Rockets: rules.InitialShipRockets, Owner: definition.First.Id),
-            new ObjectState(definition.Second.ShipId, "Ship", rules.SpawnDistance, 0, Direction: 4, Fuel: rules.InitialShipFuel, Rockets: rules.InitialShipRockets, Owner: definition.Second.Id)
-        }, definition);
+            new(definition.First.ShipId, "Ship", 0, 0, Fuel: fuel, Rockets: rockets, Owner: definition.First.Id),
+            new(definition.Second.ShipId, "Ship", distance, 0, Direction: 4, Fuel: fuel, Rockets: rockets, Owner: definition.Second.Id)
+        };
+        settings?.AddObjects(objects);
+        var snapshot = new WorldSnapshot(1, definition.Id, 0, false, objects.ToArray(), definition);
         return RestoreMatch(snapshot);
     }
 
@@ -120,7 +127,7 @@ public class GameServer
         MatchSession? session = null;
         var game = CreateWorldCore(snapshot, (scope, world) =>
         {
-            session = new MatchSession(snapshot, world, snapshot.Progress?.Rules ?? _options.Gameplay, Results, _options.Results, _clock);
+            session = new MatchSession(snapshot, world, world.Rules, Results, _options.Results, _clock);
             scope.Register("Match.Definition", _ => snapshot.Match!);
         });
         session!.Game = game;
@@ -138,14 +145,19 @@ public class GameServer
             GameWorld? world = null;
             var game = CreateGame(snapshot.GameId, scope =>
             {
-                world = new GameWorld(snapshot, snapshot.Progress?.Rules ?? _options.Gameplay, () => _games[snapshot.GameId].AssertContext());
+                var rules = snapshot.Progress?.Rules ?? snapshot.Match?.Settings?.Apply(_options.Gameplay) ?? _options.Gameplay;
+                world = new GameWorld(snapshot, rules, () => _games[snapshot.GameId].AssertContext());
+                scope.Register("World.Rules", _ => rules);
                 scope.Register("World.Command", args => world.Command((WorldOrder)args[0]));
                 scope.Register("World.Snapshot", _ => world.Snapshot());
                 scope.Register("Game.Operations.Shooting", args => world.Shooting((IShootable)args[0]));
                 scope.Register("Game.Registry.Get", args => world.MovingObject((Guid)args[0]));
                 configure?.Invoke(scope, world);
+                world.AfterOrder += (order, tick, error) =>
+                    RecordActivity(snapshot.GameId, snapshot.Match, order, tick, error);
             });
             _worlds[snapshot.GameId] = world!;
+            RecordEvent(snapshot.GameId, snapshot.Match, snapshot.Tick == 0 ? "WorldCreated" : "WorldRestored", snapshot.Tick);
             return game;
         }
     }
@@ -217,7 +229,14 @@ public class GameServer
     {
         if (workerId < 0 || workerId >= _schedulers.Length) throw new ArgumentOutOfRangeException(nameof(workerId));
         Start();
-        return Dispatcher.Transfer(id, _schedulers[workerId]);
+        var transfer = Dispatcher.Transfer(id, _schedulers[workerId]);
+        return RecordTransferAsync(id, transfer);
+    }
+
+    private async Task RecordTransferAsync(Guid id, Task transfer)
+    {
+        await transfer;
+        RecordEvent(id, _sessions.TryGetValue(id, out var session) ? session.Definition : null, "WorkerAssigned");
     }
 
     public void Freeze()

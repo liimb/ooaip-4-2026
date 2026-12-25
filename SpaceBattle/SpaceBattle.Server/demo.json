@@ -1,0 +1,15 @@
+{
+  "Endpoint": { "Url": "http://127.0.0.1:5081" },
+  "Workers": { "WorkerCount": 3 },
+  "Lifecycle": { "SnapshotPath": "snapshots/demo/server.json" },
+  "Accounts": { "StoragePath": "snapshots/demo/accounts.json" },
+  "Results": { "StoragePath": "snapshots/demo/matches.json", "MatchDurationTicks": 180 },
+  "Matchmaking": {
+    "PollIntervalMilliseconds": 650,
+    "BotWaitMilliseconds": 30000,
+    "ExpansionIntervalMilliseconds": 5000,
+    "InitialRatingRange": 50,
+    "RatingRangeStep": 25,
+    "SpawnDistance": 60
+  }
+}

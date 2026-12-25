@@ -13,6 +13,7 @@ public static class WebRegistrator
         ArgumentNullException.ThrowIfNull(matchmaking);
 
         RegisterMatchmaking(app, matchmaking);
+        LobbyEndpoints.Map(app, matchmaking);
     }
 
     private static void RegisterMatchmaking(

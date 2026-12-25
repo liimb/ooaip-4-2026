@@ -20,7 +20,7 @@ public class HttpAuthorization(AccountService accounts, MatchResults? results, G
             var endpoint = context.GetEndpoint();
             if (endpoint == null) { await next(context); return; }
             var permission = endpoint.Metadata.GetMetadata<HttpPermission>() ?? throw new UnauthorizedAccessException();
-            if (permission.Ownership == "join")
+            if (permission.Ownership is "join" or "lobby")
             {
                 await accounts.AdmitAsync(Bearer(context), permission.Name, async user =>
                 {

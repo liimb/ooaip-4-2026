@@ -27,6 +27,7 @@ public class GameWorld
     internal Action<WorldOrder>? BeforeOrder { get; set; }
     internal Action<WorldOrder, long, Exception?>? AfterOrder { get; set; }
     public Guid Id { get; }
+    internal GameplayOptions Rules => _rules;
 
     public GameWorld(WorldSnapshot snapshot, GameplayOptions rules, Action assertContext, CancellationToken executionToken = default)
     {
@@ -222,6 +223,12 @@ public class GameWorld
     {
         if (snapshot == null || snapshot.Version != 1 || snapshot.GameId == Guid.Empty || snapshot.Tick < 0 || snapshot.ObjectSequence < 0 || snapshot.Objects == null)
             throw new ArgumentException("Invalid snapshot or unsupported version.");
+        if (snapshot.Match is { } definitionWithRules)
+        {
+            if ((definitionWithRules.Kind == MatchKind.Private) != (definitionWithRules.Settings != null))
+                throw new ArgumentException("Invalid lobby settings.");
+            definitionWithRules.Settings?.Validate();
+        }
         if (snapshot.Match is { } match && (match.Id != snapshot.GameId || !Enum.IsDefined(match.Kind) ||
             match.First == null || match.Second == null || match.First.Id == Guid.Empty || match.Second.Id == Guid.Empty ||
             match.First.Id == match.Second.Id || match.First.ShipId == Guid.Empty || match.Second.ShipId == Guid.Empty ||

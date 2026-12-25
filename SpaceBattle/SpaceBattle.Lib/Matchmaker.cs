@@ -1,6 +1,6 @@
 namespace SpaceBattle.Lib;
 
-public class Matchmaker
+public partial class Matchmaker
 {
     private readonly object _gate = new();
     private readonly GameServer _server;
@@ -25,7 +25,7 @@ public class Matchmaker
 
     internal async Task<SearchTicket> JoinAsync(Guid playerId, int rating, MatchKind kind, CancellationToken token)
     {
-        if (rating < _options.MinRating || rating > _options.MaxRating || !Enum.IsDefined(kind))
+        if (rating < _options.MinRating || rating > _options.MaxRating || kind is not (MatchKind.Duel or MatchKind.Training))
             throw new ArgumentException("Invalid rating or match kind.");
         var player = await _server.Results.EnsureRatingAsync(playerId, token);
         token.ThrowIfCancellationRequested();
@@ -34,7 +34,7 @@ public class Matchmaker
 
     internal SearchTicket Join(Guid playerId, int rating, MatchKind kind, bool authoritative = false)
     {
-        if (playerId == Guid.Empty || rating < _options.MinRating || rating > _options.MaxRating || !Enum.IsDefined(kind))
+        if (playerId == Guid.Empty || rating < _options.MinRating || rating > _options.MaxRating || kind is not (MatchKind.Duel or MatchKind.Training))
             throw new ArgumentException("Invalid player, rating or match kind.");
         lock (_gate)
         {
@@ -43,9 +43,9 @@ public class Matchmaker
                 throw new InvalidOperationException("Match kind is disabled.");
             ReleaseFinishedPlayers();
             if (!authoritative) rating = _server.Results.Rating(playerId, rating);
-            if (_searches.ContainsKey(playerId) || _players.ContainsKey(playerId))
+            if (Busy(playerId))
                 throw new InvalidOperationException("Player is already searching or playing.");
-            if (_searches.Count >= _options.QueueCapacity) throw new InvalidOperationException("Search queue is full.");
+            if (_searches.Count + _lobbies.Count >= _options.QueueCapacity) throw new InvalidOperationException("Search queue is full.");
             var ticket = new SearchTicket(playerId, rating, kind, _clock.GetTimestamp(), _nextSearch++);
             _searches.Add(playerId, ticket);
             return ticket;
@@ -63,11 +63,36 @@ public class Matchmaker
         }
     }
 
+    internal object MonitorSearch(Guid playerId)
+    {
+        lock (_gate)
+        {
+            var status = Status(playerId);
+            var elapsed = _searches.TryGetValue(playerId, out var ticket)
+                ? _clock.GetElapsedTime(ticket.Started) : TimeSpan.Zero;
+            var range = _options.Range(elapsed);
+            return new
+            {
+                Waiting = _searches.Count,
+                Lobby = _lobbies.GetValueOrDefault(playerId),
+                LobbyCount = _lobbies.Count,
+                Players = _players.Count,
+                Matches = _matches.Count,
+                Elapsed = (long)elapsed.TotalMilliseconds,
+                ticket?.Rating,
+                Lower = Math.Max(_options.MinRating, (long)(ticket?.Rating ?? 0) - range),
+                Upper = Math.Min(_options.MaxRating, (long)(ticket?.Rating ?? 0) + range),
+                Status = status
+            };
+        }
+    }
+
     internal SearchStatus Status(Guid playerId)
     {
         lock (_gate)
         {
             ReleaseFinishedPlayers();
+            if (_lobbies.ContainsKey(playerId)) return new(SearchState.InLobby);
             if (_searches.TryGetValue(playerId, out var ticket))
                 return new(SearchState.Searching, ticket.Id, Error: ticket.Error);
             return _players.TryGetValue(playerId, out var match)
@@ -98,7 +123,7 @@ public class Matchmaker
             var humans = participants.Where(player => !player.IsBot).ToArray();
             ReleaseFinishedPlayers();
             if (participants.Any(player => player.Rating < _options.MinRating || player.Rating > _options.MaxRating) ||
-                !snapshot.Finished && humans.Any(player => _searches.ContainsKey(player.Id) || _players.ContainsKey(player.Id)))
+                !snapshot.Finished && humans.Any(player => Busy(player.Id)))
                 throw new InvalidOperationException("Restored player is invalid or already searching or playing.");
             var match = _server.RestoreMatch(snapshot);
             _matches.Add(definition.Id, match);
@@ -183,6 +208,9 @@ public class Matchmaker
 
     private void ReleaseFinishedPlayers()
     {
+        var now = _clock.GetUtcNow();
+        foreach (var lobby in _lobbies.Values.Where(item => item.ExpiresAt <= now).ToArray())
+            _lobbies.Remove(lobby.Host);
         foreach (var player in _players.Where(pair => pair.Value.IsCommitted).Select(pair => pair.Key).ToArray())
         {
             _players.Remove(player);
@@ -226,6 +254,7 @@ public class Matchmaker
             _stop.Cancel();
             foreach (var ticket in _searches.Values) ticket.Cancel();
             _searches.Clear();
+            _lobbies.Clear();
         }
     }
 

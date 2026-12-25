@@ -54,6 +54,12 @@ public class Game : ICommand
     public Guid Id { get; }
     public GameState State => (GameState)Volatile.Read(ref _state);
     public int PendingCount => Volatile.Read(ref _pending);
+    private long _delivered;
+    private long _processed;
+    private int _peak;
+    internal long Delivered => Interlocked.Read(ref _delivered);
+    internal long Processed => Interlocked.Read(ref _processed);
+    internal int Peak => Volatile.Read(ref _peak);
     public int? WorkerId => _worker?.Id;
     internal bool Scheduled { get; set; }
     internal bool HasCommands => _commands.Count != 0;
@@ -91,6 +97,8 @@ public class Game : ICommand
             return;
         }
         _commands.Enqueue(command);
+        Interlocked.Increment(ref _delivered);
+        if (_commands.Count > _peak) Volatile.Write(ref _peak, _commands.Count);
         SetState(GameState.Waiting);
     }
 
@@ -132,6 +140,7 @@ public class Game : ICommand
                 catch (Exception error) { Report(new GameDiagnostic(Id, "CommandFailed", TimeSpan.Zero, error)); }
                 finally
                 {
+                    Interlocked.Increment(ref _processed);
                     Release();
                     var duration = _clock.GetElapsedTime(commandStarted);
                     if (duration >= TimeSpan.FromMilliseconds(_options.SlowCommandMilliseconds))
